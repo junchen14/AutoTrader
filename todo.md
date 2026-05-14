@@ -37,3 +37,9 @@
 
 ## Bug Fixes
 - [x] Fix strategy creation failing when LLM returns quantity=0: default to 1, accept integer >=1, update tests
+
+## Feature: Show stocks + options properly
+- [x] Add OCC option symbol parser (e.g. AAPL250620C00200000 -> underlying/expiry/type/strike)
+- [x] Backend: split Alpaca positions into `stocks` and `options` arrays; harden error handling so account info still loads if one call fails
+- [x] Dashboard UI: separate "Stock positions" and "Options positions" cards with relevant columns; add refresh + surface errors
+- [x] Vitest for the option symbol parser

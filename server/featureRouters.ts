@@ -9,6 +9,7 @@ import {
   strategyOrders,
 } from "../drizzle/schema";
 import { cancelOrder, getAccount, getPositions, verifyCredentials } from "./alpaca";
+import { parseOccSymbol } from "./optionSymbol";
 import { getDb } from "./db";
 import { decryptString, encryptString, lastChars } from "./encryption";
 import { protectedProcedure, router } from "./_core/trpc";
@@ -139,21 +140,48 @@ export const accountRouter = router({
   summary: protectedProcedure.query(async ({ ctx }) => {
     const auth = await getUserAlpacaAuth(ctx.user.id);
     if (!auth) return null;
-    try {
-      const [acct, positions] = await Promise.all([getAccount(auth), getPositions(auth)]);
-      const equity = Number(acct.equity);
-      const lastEquity = Number(acct.last_equity);
-      const todayPnL = equity - lastEquity;
-      const todayPnLPercent = lastEquity ? (todayPnL / lastEquity) * 100 : 0;
-      return {
-        equity,
-        cash: Number(acct.cash),
-        buyingPower: Number(acct.buying_power),
-        portfolioValue: Number(acct.portfolio_value),
-        todayPnL,
-        todayPnLPercent,
-        accountStatus: acct.status,
-        positions: positions.map((p) => ({
+
+    // Fetch independently so positions failure doesn't take down account info, and vice versa.
+    const [acctRes, posRes] = await Promise.allSettled([getAccount(auth), getPositions(auth)]);
+
+    if (acctRes.status === "rejected") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Alpaca account fetch failed: ${(acctRes.reason as Error).message}`,
+      });
+    }
+    const acct = acctRes.value;
+    const equity = Number(acct.equity);
+    const lastEquity = Number(acct.last_equity);
+    const todayPnL = equity - lastEquity;
+    const todayPnLPercent = lastEquity ? (todayPnL / lastEquity) * 100 : 0;
+
+    type StockPos = {
+      symbol: string;
+      qty: number;
+      avgEntry: number;
+      currentPrice: number;
+      marketValue: number;
+      unrealizedPL: number;
+      unrealizedPLPercent: number;
+      changeToday: number;
+      side: "long" | "short";
+    };
+    type OptionPos = StockPos & {
+      underlying: string;
+      expiry: string;
+      optionType: "call" | "put";
+      strike: number;
+    };
+    const stocks: StockPos[] = [];
+    const options: OptionPos[] = [];
+    let positionsError: string | null = null;
+
+    if (posRes.status === "fulfilled") {
+      const positions = posRes.value ?? [];
+      console.log(`[account.summary] user=${ctx.user.id} positions_count=${positions.length}`);
+      for (const p of positions) {
+        const base = {
           symbol: p.symbol,
           qty: Number(p.qty),
           avgEntry: Number(p.avg_entry_price),
@@ -163,11 +191,39 @@ export const accountRouter = router({
           unrealizedPLPercent: Number(p.unrealized_plpc) * 100,
           changeToday: Number(p.change_today) * 100,
           side: p.side,
-        })),
-      };
-    } catch (e) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: (e as Error).message });
+        };
+        const opt = parseOccSymbol(p.symbol);
+        if (opt) {
+          options.push({
+            ...base,
+            underlying: opt.underlying,
+            expiry: opt.expiry,
+            optionType: opt.type,
+            strike: opt.strike,
+          });
+        } else {
+          stocks.push(base);
+        }
+      }
+    } else {
+      positionsError = (posRes.reason as Error).message;
+      console.error(`[account.summary] positions fetch failed:`, positionsError);
     }
+
+    return {
+      equity,
+      cash: Number(acct.cash),
+      buyingPower: Number(acct.buying_power),
+      portfolioValue: Number(acct.portfolio_value),
+      todayPnL,
+      todayPnLPercent,
+      accountStatus: acct.status,
+      // Backwards compatible: keep `positions` as combined list (legacy clients).
+      positions: [...stocks, ...options],
+      stocks,
+      options,
+      positionsError,
+    };
   }),
 });
 

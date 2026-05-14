@@ -10,7 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { trpc } from "@/lib/trpc";
-import { ArrowDownRight, ArrowUpRight, Loader2 } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Loader2, RefreshCw } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -79,17 +79,38 @@ export default function Dashboard() {
     refetchInterval: 60_000,
   });
 
+  const refresh = () => {
+    summaryQ.refetch();
+    equityQ.refetch();
+  };
+
   const hasCreds = !!credsQ.data;
   const summary = summaryQ.data;
 
   return (
     <DashboardLayout>
       <div className="max-w-7xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Live snapshot of your Alpaca paper trading account.
-          </p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Live snapshot of your Alpaca paper trading account.
+            </p>
+          </div>
+          {hasCreds ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={refresh}
+              disabled={summaryQ.isFetching}
+              className="gap-2"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${summaryQ.isFetching ? "animate-spin" : ""}`}
+              />
+              Refresh
+            </Button>
+          ) : null}
         </div>
 
         {!hasCreds ? (
@@ -196,14 +217,22 @@ export default function Dashboard() {
               </CardContent>
             </Card>
 
+            {summary.positionsError ? (
+              <Card className="border-destructive/40 bg-destructive/5">
+                <CardContent className="py-3 text-sm text-destructive">
+                  Could not load positions: {summary.positionsError}
+                </CardContent>
+              </Card>
+            ) : null}
+
             <Card className="bg-card border-border">
               <CardHeader>
-                <CardTitle className="text-base">Open positions</CardTitle>
+                <CardTitle className="text-base">Stock positions</CardTitle>
               </CardHeader>
               <CardContent>
-                {summary.positions.length === 0 ? (
+                {summary.stocks.length === 0 ? (
                   <div className="text-sm text-muted-foreground py-4">
-                    No open positions.
+                    No open stock positions.
                   </div>
                 ) : (
                   <Table>
@@ -219,7 +248,7 @@ export default function Dashboard() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {summary.positions.map((p) => (
+                      {summary.stocks.map((p) => (
                         <TableRow key={p.symbol}>
                           <TableCell className="font-medium">{p.symbol}</TableCell>
                           <TableCell className="text-right tabular-nums">{p.qty}</TableCell>
@@ -238,6 +267,71 @@ export default function Dashboard() {
                           </TableCell>
                           <TableCell className={`text-right tabular-nums ${p.changeToday >= 0 ? "text-emerald-400" : "text-red-400"}`}>
                             {formatPercent(p.changeToday)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="bg-card border-border">
+              <CardHeader>
+                <CardTitle className="text-base">Options positions</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {summary.options.length === 0 ? (
+                  <div className="text-sm text-muted-foreground py-4">
+                    No open options positions.
+                  </div>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Contract</TableHead>
+                        <TableHead>Underlying</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead className="text-right">Strike</TableHead>
+                        <TableHead>Expiry</TableHead>
+                        <TableHead className="text-right">Qty</TableHead>
+                        <TableHead className="text-right">Avg Entry</TableHead>
+                        <TableHead className="text-right">Last</TableHead>
+                        <TableHead className="text-right">Market Value</TableHead>
+                        <TableHead className="text-right">Unrealized PnL</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {summary.options.map((p) => (
+                        <TableRow key={p.symbol}>
+                          <TableCell className="font-mono text-xs">{p.symbol}</TableCell>
+                          <TableCell className="font-medium">{p.underlying}</TableCell>
+                          <TableCell>
+                            <span
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-xs font-medium ${
+                                p.optionType === "call"
+                                  ? "bg-emerald-500/15 text-emerald-400"
+                                  : "bg-red-500/15 text-red-400"
+                              }`}
+                            >
+                              {p.optionType.toUpperCase()}
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">{formatCurrency(p.strike)}</TableCell>
+                          <TableCell className="tabular-nums">{p.expiry}</TableCell>
+                          <TableCell className="text-right tabular-nums">{p.qty}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatCurrency(p.avgEntry)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatCurrency(p.currentPrice)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{formatCurrency(p.marketValue)}</TableCell>
+                          <TableCell className={`text-right tabular-nums ${p.unrealizedPL >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                            <span className="inline-flex items-center gap-1 justify-end">
+                              {p.unrealizedPL >= 0 ? (
+                                <ArrowUpRight className="h-3 w-3" />
+                              ) : (
+                                <ArrowDownRight className="h-3 w-3" />
+                              )}
+                              {formatCurrency(p.unrealizedPL)} ({formatPercent(p.unrealizedPLPercent)})
+                            </span>
                           </TableCell>
                         </TableRow>
                       ))}
