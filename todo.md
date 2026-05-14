@@ -55,3 +55,6 @@
 - [x] Orders page: backend live-syncs accepted->filled on read
 - [x] Orders page: add Refresh button + auto refetch every 30s + display synced status/fill
 - [x] Strategy create UI: add "Allow extended hours" toggle
+
+## Ops
+- [ ] Push project to https://github.com/junchen14/AutoTrader.git
