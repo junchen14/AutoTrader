@@ -12,7 +12,14 @@ export const strategyRuleSchema = z.object({
   condition: z.enum(["lt", "lte", "gt", "gte", "crosses_above", "crosses_below"]),
   threshold: z.number(),
   action: z.enum(["buy", "sell"]),
-  quantity: z.number().positive().max(10000),
+  // Coerce strings to numbers, fall back to 1 if missing/0/NaN, clamp to [1, 10000].
+  quantity: z
+    .preprocess((v) => {
+      if (v === undefined || v === null || v === "") return 1;
+      const n = typeof v === "number" ? v : Number(v);
+      if (!Number.isFinite(n) || n <= 0) return 1;
+      return Math.min(Math.max(Math.floor(n), 1), 10000);
+    }, z.number().int().min(1).max(10000)),
   cooldownMinutes: z.number().int().min(1).max(60 * 24 * 7).optional(),
 });
 
@@ -120,6 +127,11 @@ export async function convertIdeaToRule(ideaText: string): Promise<ConvertedStra
   if (norm?.rule) {
     if (norm.rule.period === null) delete norm.rule.period;
     if (norm.rule.cooldownMinutes === null) delete norm.rule.cooldownMinutes;
+    // Default quantity to 1 if LLM returned 0/null/missing.
+    const q = norm.rule.quantity;
+    if (q === null || q === undefined || (typeof q === "number" && q <= 0)) {
+      norm.rule.quantity = 1;
+    }
   }
 
   const finalSchema = z.object({

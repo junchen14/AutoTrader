@@ -12,7 +12,7 @@ import { cancelOrder, getAccount, getPositions, verifyCredentials } from "./alpa
 import { getDb } from "./db";
 import { decryptString, encryptString, lastChars } from "./encryption";
 import { protectedProcedure, router } from "./_core/trpc";
-import { convertIdeaToRule } from "./strategyRule";
+import { convertIdeaToRule, strategyRuleSchema } from "./strategyRule";
 import { getStrategyExecutions, getUserAlpacaAuth } from "./strategyEngine";
 
 /* ------------------------------ settings ------------------------------ */
@@ -250,12 +250,24 @@ export const strategiesRouter = router({
         }
       }
 
+      // Always re-validate the rule (handles raw rules from preview where quantity
+      // may be 0/null/missing). The schema normalizes quantity to >=1.
+      let normalizedRule;
+      try {
+        normalizedRule = strategyRuleSchema.parse(rule);
+      } catch (e) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Invalid strategy rule: ${(e as Error).message}`,
+        });
+      }
+
       const result = await db.insert(strategies).values({
         userId: ctx.user.id,
         name: name!,
         description,
         ideaText: input.ideaText,
-        rule: rule as object,
+        rule: normalizedRule as object,
         status: input.activate ? "active" : "paused",
       });
       const insertId = (result as unknown as { insertId?: number }).insertId;

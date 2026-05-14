@@ -33,17 +33,57 @@ describe("strategyRuleSchema", () => {
     ).toThrow();
   });
 
-  it("rejects non-positive quantity", () => {
-    expect(() =>
-      strategyRuleSchema.parse({
-        symbol: "AAPL",
-        indicator: "price",
-        condition: "lt",
-        threshold: 100,
-        action: "buy",
-        quantity: 0,
-      }),
-    ).toThrow();
+  it("defaults quantity to 1 when LLM returns 0/missing/null", () => {
+    const a = strategyRuleSchema.parse({
+      symbol: "AAPL",
+      indicator: "price",
+      condition: "lt",
+      threshold: 100,
+      action: "buy",
+      quantity: 0,
+    });
+    expect(a.quantity).toBe(1);
+
+    const b = strategyRuleSchema.parse({
+      symbol: "AAPL",
+      indicator: "price",
+      condition: "lt",
+      threshold: 100,
+      action: "buy",
+      quantity: null as unknown as number,
+    });
+    expect(b.quantity).toBe(1);
+
+    const c = strategyRuleSchema.parse({
+      symbol: "AAPL",
+      indicator: "price",
+      condition: "lt",
+      threshold: 100,
+      action: "buy",
+    } as unknown as Record<string, unknown>);
+    expect(c.quantity).toBe(1);
+  });
+
+  it("coerces string quantity and floors fractional shares", () => {
+    const a = strategyRuleSchema.parse({
+      symbol: "AAPL",
+      indicator: "price",
+      condition: "lt",
+      threshold: 100,
+      action: "buy",
+      quantity: "5" as unknown as number,
+    });
+    expect(a.quantity).toBe(5);
+
+    const b = strategyRuleSchema.parse({
+      symbol: "AAPL",
+      indicator: "price",
+      condition: "lt",
+      threshold: 100,
+      action: "buy",
+      quantity: 2.7,
+    });
+    expect(b.quantity).toBe(2);
   });
 
   it("rejects unknown condition", () => {

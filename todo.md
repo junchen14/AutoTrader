@@ -34,3 +34,6 @@
 - [x] Vitest tests for: encryption roundtrip, indicator calculations, rule evaluator, LLM rule schema
 - [x] webdev_check_status passes
 - [x] Save final checkpoint and deliver
+
+## Bug Fixes
+- [x] Fix strategy creation failing when LLM returns quantity=0: default to 1, accept integer >=1, update tests
