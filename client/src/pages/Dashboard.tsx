@@ -78,6 +78,10 @@ export default function Dashboard() {
     enabled: !!credsQ.data,
     refetchInterval: 60_000,
   });
+  const clockQ = trpc.account.clock.useQuery(undefined, {
+    enabled: !!credsQ.data,
+    refetchInterval: 60_000,
+  });
 
   const refresh = () => {
     summaryQ.refetch();
@@ -125,6 +129,40 @@ export default function Dashboard() {
               <Link href="/settings">
                 <Button>Go to settings</Button>
               </Link>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {hasCreds && clockQ.data ? (
+          <Card
+            className={`border ${
+              clockQ.data.isOpen
+                ? "border-emerald-500/30 bg-emerald-500/5"
+                : "border-border bg-card"
+            }`}
+          >
+            <CardContent className="py-3 flex items-center justify-between gap-3 text-sm">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`inline-block h-2 w-2 rounded-full ${
+                    clockQ.data.isOpen ? "bg-emerald-400 animate-pulse" : "bg-muted-foreground"
+                  }`}
+                />
+                <span className="font-medium">
+                  {clockQ.data.isOpen ? "Market open" : "Market closed"}
+                </span>
+                <span className="text-muted-foreground">
+                  {clockQ.data.isOpen
+                    ? `Closes ${new Date(clockQ.data.nextClose).toLocaleString()}`
+                    : `Next open ${new Date(clockQ.data.nextOpen).toLocaleString()}`}
+                </span>
+              </div>
+              {!clockQ.data.isOpen ? (
+                <span className="text-xs text-muted-foreground">
+                  Day market orders queue and route at next open. Enable extended
+                  hours per-strategy for pre/post submission.
+                </span>
+              ) : null}
             </CardContent>
           </Card>
         ) : null}

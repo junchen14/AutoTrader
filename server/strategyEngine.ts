@@ -10,9 +10,11 @@ import {
 import {
   getAccount,
   getBars,
+  getClock,
   getLatestTrade,
-  placeMarketOrder,
+  placeOrder,
   type AlpacaAuth,
+  type AlpacaClock,
 } from "./alpaca";
 import { getDb } from "./db";
 import { decryptString } from "./encryption";
@@ -57,10 +59,23 @@ type EvalOutcome = {
  * Evaluate a single strategy. Returns the outcome and (if triggered) places
  * an order through Alpaca, persists it, and updates the strategy timestamps.
  */
-export async function evaluateStrategy(strategy: Strategy, auth: AlpacaAuth): Promise<EvalOutcome> {
+export async function evaluateStrategy(
+  strategy: Strategy,
+  auth: AlpacaAuth,
+  clock?: AlpacaClock | null,
+): Promise<EvalOutcome> {
   const db = await getDb();
   if (!db) {
     return { triggered: false, observed: null, message: "Database unavailable" };
+  }
+
+  // Skip outside RTH unless this strategy opts into extended hours
+  if (clock && !clock.is_open && !strategy.extendedHours) {
+    return {
+      triggered: false,
+      observed: null,
+      message: `Skipped: market closed (next open ${new Date(clock.next_open).toLocaleString()})`,
+    };
   }
 
   let rule: StrategyRule;
@@ -152,12 +167,27 @@ export async function evaluateStrategy(strategy: Strategy, auth: AlpacaAuth): Pr
     };
   }
 
-  // Place order
+  // Place order — use limit order with extended_hours when needed
   try {
-    const order = await placeMarketOrder(auth, {
+    const useExtended = !!strategy.extendedHours && !!clock && !clock.is_open;
+    // For extended-hours limit orders, derive a marketable limit price from the latest trade
+    let limitPrice: number | undefined;
+    if (useExtended) {
+      try {
+        const last = await getLatestTrade(auth, rule.symbol);
+        // Cross the spread by 0.5% in the trade direction
+        limitPrice = rule.action === "buy" ? last * 1.005 : last * 0.995;
+        limitPrice = Math.round(limitPrice * 100) / 100;
+      } catch {
+        // fall through; placeOrder will throw if limit_price required
+      }
+    }
+    const order = await placeOrder(auth, {
       symbol: rule.symbol,
       qty: rule.quantity,
       side: rule.action,
+      extendedHours: useExtended,
+      limitPrice,
     });
     const insert = await db.insert(strategyOrders).values({
       userId: strategy.userId,
@@ -207,8 +237,9 @@ export async function runAllActiveStrategies(): Promise<{ evaluated: number; tri
     .from(strategies)
     .where(eq(strategies.status, "active"));
 
-  // Cache per-user auth to avoid re-decrypting
+  // Cache per-user auth + clock to avoid re-decrypting / re-fetching
   const authCache = new Map<number, AlpacaAuth | null>();
+  const clockCache = new Map<number, AlpacaClock | null>();
   let triggered = 0;
 
   for (const strat of activeStrats) {
@@ -227,7 +258,17 @@ export async function runAllActiveStrategies(): Promise<{ evaluated: number; tri
       continue;
     }
 
-    const outcome = await evaluateStrategy(strat, auth);
+    let clock = clockCache.get(strat.userId);
+    if (clock === undefined) {
+      try {
+        clock = await getClock(auth);
+      } catch {
+        clock = null;
+      }
+      clockCache.set(strat.userId, clock);
+    }
+
+    const outcome = await evaluateStrategy(strat, auth, clock);
     let rule: StrategyRule | null = null;
     try {
       rule = strategyRuleSchema.parse(strat.rule);

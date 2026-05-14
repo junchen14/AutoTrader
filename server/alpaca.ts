@@ -116,6 +116,54 @@ export async function placeMarketOrder(
   });
 }
 
+/**
+ * Place an order with optional extended-hours support.
+ * Alpaca rejects MARKET orders outside RTH; for extended hours we must use a LIMIT order.
+ * When extendedHours=true and limitPrice is provided, submits a marketable limit order with TIF=day+extended_hours.
+ */
+export async function placeOrder(
+  auth: AlpacaAuth,
+  args: {
+    symbol: string;
+    qty: number;
+    side: "buy" | "sell";
+    extendedHours?: boolean;
+    limitPrice?: number;
+  }
+): Promise<AlpacaOrder> {
+  const useLimit = args.extendedHours === true || args.limitPrice !== undefined;
+  const body: Record<string, unknown> = {
+    symbol: args.symbol,
+    qty: args.qty,
+    side: args.side,
+    type: useLimit ? "limit" : "market",
+    time_in_force: "day",
+  };
+  if (useLimit) {
+    body.limit_price = args.limitPrice;
+    if (args.extendedHours) body.extended_hours = true;
+  }
+  return request<AlpacaOrder>(`${auth.tradingBase}/v2/orders`, auth, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function getOrder(auth: AlpacaAuth, orderId: string): Promise<AlpacaOrder> {
+  return request<AlpacaOrder>(`${auth.tradingBase}/v2/orders/${orderId}`, auth);
+}
+
+export type AlpacaClock = {
+  timestamp: string;
+  is_open: boolean;
+  next_open: string;
+  next_close: string;
+};
+
+export async function getClock(auth: AlpacaAuth): Promise<AlpacaClock> {
+  return request<AlpacaClock>(`${auth.tradingBase}/v2/clock`, auth);
+}
+
 export async function cancelOrder(auth: AlpacaAuth, orderId: string): Promise<void> {
   await request<void>(`${auth.tradingBase}/v2/orders/${orderId}`, auth, {
     method: "DELETE",

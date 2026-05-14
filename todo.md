@@ -43,3 +43,13 @@
 - [x] Backend: split Alpaca positions into `stocks` and `options` arrays; harden error handling so account info still loads if one call fails
 - [x] Dashboard UI: separate "Stock positions" and "Options positions" cards with relevant columns; add refresh + surface errors
 - [x] Vitest for the option symbol parser
+
+## Feature: Honest order lifecycle + market hours
+- [ ] Alpaca client: add getClock() and getOrder(id)
+- [ ] Add `extended_hours` parameter to placeOrder; use limit order when extended (Alpaca rejects market orders outside RTH)
+- [ ] Backend: when listing strategy orders, sync each open order's latest status/fill from Alpaca and persist
+- [ ] Strategy engine: skip if market closed and strategy.extendedHours != true; respect extended_hours when placing
+- [ ] Schema: add `extendedHours` boolean field on strategies (default false)
+- [ ] Dashboard: market status banner (Open / Pre / After / Closed + next open time)
+- [ ] Orders page: show fill price + actual status (filled/accepted/etc) live
+- [ ] Strategy create UI: add "Allow extended hours" toggle

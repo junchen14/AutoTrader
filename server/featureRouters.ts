@@ -8,7 +8,7 @@ import {
   strategyExecutions,
   strategyOrders,
 } from "../drizzle/schema";
-import { cancelOrder, getAccount, getPositions, verifyCredentials } from "./alpaca";
+import { cancelOrder, getAccount, getClock, getOrder, getPositions, verifyCredentials } from "./alpaca";
 import { parseOccSymbol } from "./optionSymbol";
 import { getDb } from "./db";
 import { decryptString, encryptString, lastChars } from "./encryption";
@@ -137,6 +137,24 @@ export const settingsRouter = router({
 /* ------------------------------ account/portfolio ------------------------------ */
 
 export const accountRouter = router({
+  /** Live market clock (open / next open / next close). */
+  clock: protectedProcedure.query(async ({ ctx }) => {
+    const auth = await getUserAlpacaAuth(ctx.user.id);
+    if (!auth) return null;
+    try {
+      const c = await getClock(auth);
+      return {
+        isOpen: c.is_open,
+        timestamp: c.timestamp,
+        nextOpen: c.next_open,
+        nextClose: c.next_close,
+      };
+    } catch (e) {
+      console.warn("[account.clock] failed:", (e as Error).message);
+      return null;
+    }
+  }),
+
   summary: protectedProcedure.query(async ({ ctx }) => {
     const auth = await getUserAlpacaAuth(ctx.user.id);
     if (!auth) return null;
@@ -282,6 +300,7 @@ export const strategiesRouter = router({
         description: z.string().max(500).optional(),
         rule: z.unknown().optional(),
         activate: z.boolean().default(false),
+        extendedHours: z.boolean().default(false),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -325,9 +344,22 @@ export const strategiesRouter = router({
         ideaText: input.ideaText,
         rule: normalizedRule as object,
         status: input.activate ? "active" : "paused",
+        extendedHours: input.extendedHours,
       });
       const insertId = (result as unknown as { insertId?: number }).insertId;
       return { id: insertId ?? null };
+    }),
+
+  setExtendedHours: protectedProcedure
+    .input(z.object({ id: z.number().int().positive(), extendedHours: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "DB unavailable" });
+      await db
+        .update(strategies)
+        .set({ extendedHours: input.extendedHours })
+        .where(and(eq(strategies.id, input.id), eq(strategies.userId, ctx.user.id)));
+      return { ok: true } as const;
     }),
 
   setStatus: protectedProcedure
@@ -381,6 +413,45 @@ export const ordersRouter = router({
         .where(eq(strategyOrders.userId, ctx.user.id))
         .orderBy(desc(strategyOrders.submittedAt))
         .limit(input?.limit ?? 200);
+
+      // Live-sync any open orders so accepted -> filled propagates without waiting for cron.
+      const OPEN = new Set([
+        "new",
+        "accepted",
+        "pending_new",
+        "accepted_for_bidding",
+        "pending_replace",
+        "pending_cancel",
+        "partially_filled",
+      ]);
+      const openRows = rows.filter((r) => OPEN.has(r.status));
+      if (openRows.length > 0) {
+        const auth = await getUserAlpacaAuth(ctx.user.id);
+        if (auth) {
+          await Promise.all(
+            openRows.map(async (r) => {
+              try {
+                const live = await getOrder(auth, r.alpacaOrderId);
+                const updated: Record<string, unknown> = { status: live.status };
+                if (live.filled_avg_price) updated.filledPrice = Number(live.filled_avg_price);
+                if (live.filled_qty) updated.filledQty = Number(live.filled_qty);
+                if (live.filled_at) updated.filledAt = new Date(live.filled_at);
+                if (live.status !== r.status || updated.filledPrice || updated.filledQty) {
+                  await db.update(strategyOrders).set(updated).where(eq(strategyOrders.id, r.id));
+                  // Mutate the in-memory row for the returned response
+                  r.status = live.status;
+                  if (updated.filledPrice !== undefined) r.filledPrice = updated.filledPrice as number;
+                  if (updated.filledQty !== undefined) r.filledQty = updated.filledQty as number;
+                  if (updated.filledAt !== undefined) r.filledAt = updated.filledAt as Date;
+                }
+              } catch (e) {
+                console.warn(`[orders.list] sync ${r.alpacaOrderId} failed:`, (e as Error).message);
+              }
+            }),
+          );
+        }
+      }
+
       const stratIds = Array.from(new Set(rows.map((r) => r.strategyId)));
       const stratRows = stratIds.length
         ? await db.select().from(strategies).where(eq(strategies.userId, ctx.user.id))

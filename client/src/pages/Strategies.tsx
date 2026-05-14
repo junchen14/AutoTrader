@@ -41,6 +41,7 @@ function CreateStrategyDialog({ onCreated }: { onCreated: () => void }) {
   const [open, setOpen] = useState(false);
   const [idea, setIdea] = useState("");
   const [activate, setActivate] = useState(false);
+  const [extendedHours, setExtendedHours] = useState(false);
   const [preview, setPreview] = useState<{
     name: string;
     description: string;
@@ -53,6 +54,7 @@ function CreateStrategyDialog({ onCreated }: { onCreated: () => void }) {
   const reset = () => {
     setIdea("");
     setActivate(false);
+    setExtendedHours(false);
     setPreview(null);
     previewMut.reset();
     createMut.reset();
@@ -80,6 +82,7 @@ function CreateStrategyDialog({ onCreated }: { onCreated: () => void }) {
         description: preview.description,
         rule: preview.rule,
         activate,
+        extendedHours,
       });
       toast.success("Strategy created");
       setOpen(false);
@@ -155,6 +158,16 @@ function CreateStrategyDialog({ onCreated }: { onCreated: () => void }) {
                     Activate immediately
                   </Label>
                 </div>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id="extendedHours"
+                    checked={extendedHours}
+                    onCheckedChange={setExtendedHours}
+                  />
+                  <Label htmlFor="extendedHours" className="text-sm">
+                    Allow extended hours (uses limit orders pre/post market)
+                  </Label>
+                </div>
               </CardContent>
             </Card>
           )}
@@ -225,6 +238,7 @@ function ExecutionsPanel({ strategyId }: { strategyId: number }) {
 export default function Strategies() {
   const list = trpc.strategies.list.useQuery();
   const setStatus = trpc.strategies.setStatus.useMutation();
+  const setExt = trpc.strategies.setExtendedHours.useMutation();
   const del = trpc.strategies.delete.useMutation();
   const utils = trpc.useUtils();
 
@@ -312,6 +326,11 @@ export default function Strategies() {
                             {String(rule.symbol)}
                           </Badge>
                         ) : null}
+                        {s.extendedHours ? (
+                          <Badge variant="outline" className="text-[10px] border-primary/40 text-primary">
+                            EXT HOURS
+                          </Badge>
+                        ) : null}
                       </div>
                       {s.description ? (
                         <p className="text-sm text-muted-foreground">{s.description}</p>
@@ -366,12 +385,29 @@ export default function Strategies() {
                       ),
                     )}
                   </div>
-                  <button
-                    className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-                    onClick={() => setExpanded(isOpen ? null : s.id)}
-                  >
-                    {isOpen ? "Hide execution log" : "Show execution log"}
-                  </button>
+                  <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <button
+                      className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                      onClick={() => setExpanded(isOpen ? null : s.id)}
+                    >
+                      {isOpen ? "Hide execution log" : "Show execution log"}
+                    </button>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Switch
+                        checked={!!s.extendedHours}
+                        onCheckedChange={async (v) => {
+                          try {
+                            await setExt.mutateAsync({ id: s.id, extendedHours: v });
+                            utils.strategies.list.invalidate();
+                          } catch (e) {
+                            toast.error((e as Error).message);
+                          }
+                        }}
+                        disabled={status === "stopped"}
+                      />
+                      <span>Extended hours</span>
+                    </div>
+                  </div>
                   {isOpen ? <ExecutionsPanel strategyId={s.id} /> : null}
                 </CardContent>
               </Card>

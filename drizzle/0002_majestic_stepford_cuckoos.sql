@@ -1,0 +1,1 @@
+ALTER TABLE `strategies` ADD `extendedHours` boolean DEFAULT false NOT NULL;

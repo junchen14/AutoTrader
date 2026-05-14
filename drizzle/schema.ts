@@ -62,6 +62,8 @@ export const strategies = mysqlTable("strategies", {
   ideaText: text("ideaText").notNull(),
   rule: json("rule").notNull(),
   status: mysqlEnum("status", ["active", "paused", "stopped"]).default("paused").notNull(),
+  // When true, the engine will evaluate and place orders during pre/post market using limit orders.
+  extendedHours: boolean("extendedHours").default(false).notNull(),
   lastEvaluatedAt: timestamp("lastEvaluatedAt"),
   lastTriggeredAt: timestamp("lastTriggeredAt"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
