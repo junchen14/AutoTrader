@@ -9,8 +9,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
-import { Loader2 } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 
 const STATUS_TONE: Record<string, string> = {
   filled: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
@@ -43,11 +44,25 @@ export default function Orders() {
   return (
     <DashboardLayout>
       <div className="max-w-7xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Orders</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Every order placed by your strategies, newest first.
-          </p>
+        <div className="flex items-end justify-between gap-4 flex-wrap">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">Orders</h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Every order placed by your strategies, newest first. Open orders
+              are auto-synced with Alpaca on each refresh.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => orders.refetch()}
+            disabled={orders.isFetching}
+          >
+            <RefreshCw
+              className={`h-4 w-4 mr-1 ${orders.isFetching ? "animate-spin" : ""}`}
+            />
+            Refresh
+          </Button>
         </div>
 
         {orders.isLoading ? (
@@ -76,7 +91,8 @@ export default function Orders() {
                     <TableHead className="text-right">Qty</TableHead>
                     <TableHead className="text-right">Fill Price</TableHead>
                     <TableHead>Strategy</TableHead>
-                    <TableHead className="text-right">Timestamp</TableHead>
+                    <TableHead className="text-right">Submitted</TableHead>
+                    <TableHead className="text-right">Filled</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -105,6 +121,9 @@ export default function Orders() {
                       <TableCell className="text-muted-foreground">{o.strategyName}</TableCell>
                       <TableCell className="text-right tabular-nums text-muted-foreground">
                         {new Date(o.submittedAt).toLocaleString()}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                        {o.filledAt ? new Date(o.filledAt).toLocaleString() : "—"}
                       </TableCell>
                     </TableRow>
                   ))}

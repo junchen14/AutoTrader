@@ -45,11 +45,13 @@
 - [x] Vitest for the option symbol parser
 
 ## Feature: Honest order lifecycle + market hours
-- [ ] Alpaca client: add getClock() and getOrder(id)
-- [ ] Add `extended_hours` parameter to placeOrder; use limit order when extended (Alpaca rejects market orders outside RTH)
-- [ ] Backend: when listing strategy orders, sync each open order's latest status/fill from Alpaca and persist
-- [ ] Strategy engine: skip if market closed and strategy.extendedHours != true; respect extended_hours when placing
-- [ ] Schema: add `extendedHours` boolean field on strategies (default false)
-- [ ] Dashboard: market status banner (Open / Pre / After / Closed + next open time)
-- [ ] Orders page: show fill price + actual status (filled/accepted/etc) live
-- [ ] Strategy create UI: add "Allow extended hours" toggle
+- [x] Alpaca client: add getClock() and getOrder(id)
+- [x] Add `extended_hours` parameter to placeOrder; use limit order when extended (Alpaca rejects market orders outside RTH)
+- [x] Backend: when listing strategy orders, sync each open order's latest status/fill from Alpaca and persist
+- [x] Strategy engine: skip if market closed and strategy.extendedHours != true; respect extended_hours when placing
+- [x] Schema: add `extendedHours` boolean field on strategies (default false)
+- [x] Dashboard: basic market status banner (Open / Closed + next open time)
+- [x] Dashboard: full session labeling (Pre-market 4:00-9:30 ET, Open, After-hours 16:00-20:00 ET, Closed)
+- [x] Orders page: backend live-syncs accepted->filled on read
+- [x] Orders page: add Refresh button + auto refetch every 30s + display synced status/fill
+- [x] Strategy create UI: add "Allow extended hours" toggle

@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { trpc } from "@/lib/trpc";
+import { classifySession, SESSION_LABEL } from "@/lib/marketSession";
 import { ArrowDownRight, ArrowUpRight, Loader2, RefreshCw } from "lucide-react";
 import {
   Area,
@@ -133,39 +134,43 @@ export default function Dashboard() {
           </Card>
         ) : null}
 
-        {hasCreds && clockQ.data ? (
-          <Card
-            className={`border ${
-              clockQ.data.isOpen
-                ? "border-emerald-500/30 bg-emerald-500/5"
-                : "border-border bg-card"
-            }`}
-          >
-            <CardContent className="py-3 flex items-center justify-between gap-3 text-sm">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`inline-block h-2 w-2 rounded-full ${
-                    clockQ.data.isOpen ? "bg-emerald-400 animate-pulse" : "bg-muted-foreground"
-                  }`}
-                />
-                <span className="font-medium">
-                  {clockQ.data.isOpen ? "Market open" : "Market closed"}
-                </span>
-                <span className="text-muted-foreground">
-                  {clockQ.data.isOpen
-                    ? `Closes ${new Date(clockQ.data.nextClose).toLocaleString()}`
-                    : `Next open ${new Date(clockQ.data.nextOpen).toLocaleString()}`}
-                </span>
-              </div>
-              {!clockQ.data.isOpen ? (
-                <span className="text-xs text-muted-foreground">
-                  Day market orders queue and route at next open. Enable extended
-                  hours per-strategy for pre/post submission.
-                </span>
-              ) : null}
-            </CardContent>
-          </Card>
-        ) : null}
+        {hasCreds && clockQ.data ? (() => {
+          const session = classifySession(new Date(clockQ.data.timestamp), clockQ.data.isOpen);
+          const tone =
+            session === "open"
+              ? "border-emerald-500/30 bg-emerald-500/5"
+              : session === "pre" || session === "after"
+                ? "border-primary/30 bg-primary/5"
+                : "border-border bg-card";
+          const dot =
+            session === "open"
+              ? "bg-emerald-400 animate-pulse"
+              : session === "pre" || session === "after"
+                ? "bg-primary animate-pulse"
+                : "bg-muted-foreground";
+          return (
+            <Card className={`border ${tone}`}>
+              <CardContent className="py-3 flex items-center justify-between gap-3 text-sm flex-wrap">
+                <div className="flex items-center gap-2">
+                  <span className={`inline-block h-2 w-2 rounded-full ${dot}`} />
+                  <span className="font-medium">{SESSION_LABEL[session]}</span>
+                  <span className="text-muted-foreground">
+                    {clockQ.data.isOpen
+                      ? `Closes ${new Date(clockQ.data.nextClose).toLocaleString()}`
+                      : `Next open ${new Date(clockQ.data.nextOpen).toLocaleString()}`}
+                  </span>
+                </div>
+                {session !== "open" ? (
+                  <span className="text-xs text-muted-foreground">
+                    {session === "pre" || session === "after"
+                      ? "Enable extended hours per-strategy to submit limit orders during this session."
+                      : "Day market orders queue and route at next open."}
+                  </span>
+                ) : null}
+              </CardContent>
+            </Card>
+          );
+        })() : null}
 
         {hasCreds && summaryQ.isLoading ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
