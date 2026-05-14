@@ -1,0 +1,36 @@
+# Alpaca AI Trader - Project TODO
+
+## Core Infrastructure
+- [x] Database schema: alpacaCredentials, strategies, strategyOrders, strategyExecutions, equitySnapshots
+- [x] Encryption helpers for storing Alpaca API keys at rest
+- [x] Alpaca REST client (account, positions, orders, quotes, bars)
+- [x] Indicator calculations (price, SMA, EMA, RSI, % change)
+- [x] LLM-powered natural-language → structured strategy rule converter
+- [x] Heartbeat-based scheduled execution engine (every minute)
+- [x] Equity snapshot job (every 15 min during market hours)
+
+## Backend (tRPC routers)
+- [x] auth (existing) + me
+- [x] settings: get/save/test Alpaca credentials
+- [x] strategies: list, create (NL → rule via LLM), toggle status, delete, get logs
+- [x] account: equity, buying power, positions, today's PnL
+- [x] orders: list with strategy join
+- [x] equity: time-series for chart
+- [x] Scheduled handler: /api/scheduled/runStrategies
+- [x] Scheduled handler: /api/scheduled/snapshotEquity
+
+## Frontend (dark theme, sidebar nav)
+- [x] Global dark theme + professional trading-platform palette (orange accent)
+- [x] DashboardLayout with sidebar: Dashboard, Strategies, Orders, Settings
+- [x] Home/Landing for unauthenticated users with login CTA
+- [x] Dashboard page: equity, buying power, today PnL, positions table, equity curve (Recharts)
+- [x] Strategies page: list with active/paused/stopped status, enable/disable toggle, delete
+- [x] New Strategy dialog: textarea for natural-language idea + LLM preview of structured rule
+- [x] Strategy detail/log: per-strategy execution feed
+- [x] Orders page: status, fill price, timestamp, strategy name
+- [x] Settings page: Alpaca API key + secret form (encrypted store), connection test
+
+## Quality
+- [x] Vitest tests for: encryption roundtrip, indicator calculations, rule evaluator, LLM rule schema
+- [x] webdev_check_status passes
+- [x] Save final checkpoint and deliver

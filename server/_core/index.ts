@@ -6,6 +6,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
+import { runStrategiesHandler, snapshotEquityHandler } from "../scheduledHandlers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 
@@ -44,6 +45,10 @@ async function startServer() {
       createContext,
     })
   );
+
+  // Scheduled cron callback endpoints (Heartbeat). Must start with /api/scheduled/.
+  app.post("/api/scheduled/runStrategies", runStrategiesHandler);
+  app.post("/api/scheduled/snapshotEquity", snapshotEquityHandler);
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);
